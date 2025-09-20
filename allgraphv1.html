@@ -1,0 +1,396 @@
+<!DOCTYPE html>
+<html lang="th">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>แดชบอร์ดข้อมูลพฤติกรรมผู้บริโภค</title>
+    <!-- Tailwind CSS CDN -->
+    <script src="https://cdn.tailwindcss.com"></script>
+    <!-- Font -->
+    <link rel="preconnect" href="https://fonts.googleapis.com">
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+    <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;600;700&display=swap" rel="stylesheet">
+    <!-- Chart.js CDN -->
+    <script src="https://cdn.jsdelivr.net/npm/chart.js"></script>
+    <style>
+        body {
+            font-family: 'Inter', sans-serif;
+            background-color: #f3f4f6;
+        }
+        .card {
+            background-color: white;
+            padding: 1.5rem;
+            border-radius: 1rem;
+            box-shadow: 0 4px 6px rgba(0, 0, 0, 0.1);
+            display: flex;
+            flex-direction: column;
+            justify-content: center;
+            align-items: center;
+            text-align: center;
+        }
+        th, td {
+            padding: 0.75rem;
+            text-align: left;
+        }
+    </style>
+</head>
+<body class="p-6">
+
+    <!-- ส่วนหัวของแดชบอร์ด -->
+    <h1 class="text-4xl font-bold text-center text-gray-800 mb-8">
+        แดชบอร์ดข้อมูลพฤติกรรมผู้บริโภค
+    </h1>
+
+    <!-- ส่วนอัปโหลดไฟล์และใส่ URL -->
+    <div class="flex flex-col md:flex-row items-center justify-center gap-4 mb-8 bg-white p-6 rounded-xl shadow-md">
+        <div class="flex flex-col items-center">
+            <label for="csvFileInput" class="mb-2 text-lg font-semibold text-gray-700">อัปโหลดไฟล์ CSV</label>
+            <input type="file" id="csvFileInput" accept=".csv" class="cursor-pointer text-sm text-gray-500
+                file:mr-4 file:py-2 file:px-4
+                file:rounded-full file:border-0
+                file:text-sm file:font-semibold
+                file:bg-blue-50 file:text-blue-700
+                hover:file:bg-blue-100
+            "/>
+        </div>
+        <div class="flex flex-col items-center mt-4 md:mt-0">
+            <label for="csvUrlInput" class="mb-2 text-lg font-semibold text-gray-700">หรือใส่ลิงก์ CSV</label>
+            <div class="flex gap-2">
+                <input type="text" id="csvUrlInput" placeholder="วางลิงก์ CSV ที่นี่" class="w-full px-4 py-2 border border-gray-300 rounded-lg focus:outline-none focus:ring-2 focus:ring-blue-500">
+                <button id="loadUrlBtn" class="bg-blue-500 hover:bg-blue-600 text-white font-bold py-2 px-4 rounded-lg transition-colors">
+                    โหลดข้อมูล
+                </button>
+            </div>
+        </div>
+    </div>
+    
+    <!-- ส่วนสถานะการโหลด -->
+    <div class="flex items-center justify-center mb-8">
+        <p id="loadingStatus" class="mt-4 text-center text-gray-600">กำลังโหลดข้อมูลเริ่มต้นจาก Google Sheets...</p>
+    </div>
+
+    <!-- ส่วนของ Card แสดงข้อมูลสรุป -->
+    <div class="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-4 gap-6 mb-8">
+        <!-- Card: จำนวนผู้ใช้งาน -->
+        <div class="card">
+            <h3 class="text-lg font-semibold text-gray-500 mb-2">จำนวนผู้ใช้งานทั้งหมด</h3>
+            <p id="totalUsers" class="text-4xl font-bold text-blue-600">--</p>
+        </div>
+        <!-- Card: คะแนนความพึงพอใจเฉลี่ย -->
+        <div class="card">
+            <h3 class="text-lg font-semibold text-gray-500 mb-2">คะแนนความพึงพอใจเฉลี่ย</h3>
+            <p id="avgSatisfaction" class="text-4xl font-bold text-green-600">--</p>
+        </div>
+        <!-- Card: ค่าใช้จ่ายเฉลี่ย -->
+        <div class="card">
+            <h3 class="text-lg font-semibold text-gray-500 mb-2">ค่าใช้จ่ายเฉลี่ย (฿)</h3>
+            <p id="avgSpending" class="text-4xl font-bold text-yellow-600">--</p>
+        </div>
+        <!-- Card: วิธีการชำระเงินที่นิยมที่สุด -->
+        <div class="card">
+            <h3 class="text-lg font-semibold text-gray-500 mb-2">วิธีการชำระเงินที่นิยมที่สุด</h3>
+            <p id="mostPopularPayment" class="text-4xl font-bold text-red-600">--</p>
+        </div>
+    </div>
+
+    <!-- ส่วนของกราฟ -->
+    <div class="bg-white p-6 rounded-xl shadow-md mb-8">
+        <h2 class="text-2xl font-bold text-gray-800 mb-4">จำนวนผู้ใช้งานตามแพลตฟอร์ม</h2>
+        <canvas id="platformChart" class="w-full h-auto"></canvas>
+    </div>
+
+    <!-- ส่วนของตารางข้อมูลทั้งหมด -->
+    <div class="bg-white p-6 rounded-xl shadow-md">
+        <h2 class="text-2xl font-bold text-gray-800 mb-4">ตารางข้อมูลทั้งหมด</h2>
+        
+        <!-- ช่องค้นหา -->
+        <div class="mb-4">
+            <input type="text" id="searchInput" placeholder="ค้นหาข้อมูล..." class="w-full px-4 py-2 border border-gray-300 rounded-lg focus:outline-none focus:ring-2 focus:ring-blue-500">
+        </div>
+
+        <!-- ตารางข้อมูล -->
+        <div class="overflow-x-auto">
+            <table id="dataTable" class="min-w-full divide-y divide-gray-200">
+                <thead class="bg-gray-50">
+                    <tr>
+                        <!-- ส่วนหัวตาราง (จะถูกสร้างด้วย JavaScript) -->
+                    </tr>
+                </thead>
+                <tbody class="bg-white divide-y divide-gray-200">
+                    <!-- ข้อมูลจะถูกใส่ในนี้ด้วย JavaScript -->
+                </tbody>
+            </table>
+        </div>
+    </div>
+
+    <script>
+        document.addEventListener('DOMContentLoaded', async () => {
+            const totalUsersEl = document.getElementById('totalUsers');
+            const avgSatisfactionEl = document.getElementById('avgSatisfaction');
+            const avgSpendingEl = document.getElementById('avgSpending');
+            const mostPopularPaymentEl = document.getElementById('mostPopularPayment');
+            const platformChartCtx = document.getElementById('platformChart').getContext('2d');
+            const dataTable = document.getElementById('dataTable');
+            const searchInput = document.getElementById('searchInput');
+            const loadingStatusEl = document.getElementById('loadingStatus');
+            const csvUrlInput = document.getElementById('csvUrlInput');
+            const loadUrlBtn = document.getElementById('loadUrlBtn');
+            const csvFileInput = document.getElementById('csvFileInput');
+            let platformChartInstance = null;
+            
+            // Google Sheets CSV URL
+            const defaultCsvUrl = 'https://docs.google.com/spreadsheets/d/e/2PACX-1vRv9ehYd8YaeIKE1kOYMp7-SmqbCIDt0bRZ7qY4Ww7TG5SBxrS7yDB_X3n-IXeLcC9YUS2mZrTe3SqV/pub?gid=0&single=true&output=csv';
+
+            const columnMap = {
+                'customer_id': 'รหัสลูกค้า', 'age': 'อายุ', 'gender': 'เพศ', 'income_level': 'ระดับรายได้',
+                'education': 'ระดับการศึกษา', 'location': 'ที่ตั้ง', 'shopping_frequency': 'ความถี่ในการซื้อ',
+                'preferred_platform': 'แพลตฟอร์มที่ชอบ', 'avg_spending': 'ค่าใช้จ่ายเฉลี่ย (฿)',
+                'payment_method': 'วิธีการชำระเงิน', 'product_category': 'ประเภทสินค้า',
+                'satisfaction_score': 'คะแนนความพึงพอใจ', 'recommendation_likelihood': 'แนวโน้มแนะนำ',
+                'last_purchase_days': 'วันที่ซื้อล่าสุด'
+            };
+
+            // ฟังก์ชันสำหรับดึงและประมวลผลข้อมูล CSV จาก URL
+            async function fetchData(url) {
+                try {
+                    const response = await fetch(url);
+                    if (!response.ok) {
+                        throw new Error(`HTTP error! status: ${response.status}`);
+                    }
+                    const text = await response.text();
+                    return parseCSV(text);
+                } catch (error) {
+                    console.error('ไม่สามารถดึงข้อมูลได้:', error);
+                    return null;
+                }
+            }
+
+            // ฟังก์ชันสำหรับแปลงข้อความ CSV เป็น array ของ objects
+            function parseCSV(text) {
+                const lines = text.trim().split('\n');
+                if (lines.length <= 1) return [];
+                const headers = lines[0].split(',').map(header => header.trim());
+                const data = lines.slice(1).map(line => {
+                    const values = line.split(',').map(value => value.trim());
+                    const row = {};
+                    headers.forEach((header, i) => {
+                        row[header] = values[i];
+                    });
+                    return row;
+                });
+                return data;
+            }
+
+            // ฟังก์ชันสำหรับแสดงข้อมูลในส่วนของ Card
+            function displayCards(data) {
+                if (!data || data.length === 0) {
+                    totalUsersEl.textContent = '--';
+                    avgSatisfactionEl.textContent = '--';
+                    avgSpendingEl.textContent = '--';
+                    mostPopularPaymentEl.textContent = '--';
+                    return;
+                }
+                const totalUsers = data.length;
+                totalUsersEl.textContent = totalUsers;
+
+                const totalSatisfaction = data.reduce((sum, row) => sum + parseFloat(row.satisfaction_score), 0);
+                const avgSatisfaction = totalSatisfaction / totalUsers;
+                avgSatisfactionEl.textContent = avgSatisfaction.toFixed(2);
+
+                const totalSpending = data.reduce((sum, row) => sum + parseFloat(row.avg_spending), 0);
+                const avgSpending = totalSpending / totalUsers;
+                avgSpendingEl.textContent = avgSpending.toFixed(2);
+
+                const paymentCounts = data.reduce((acc, row) => {
+                    acc[row.payment_method] = (acc[row.payment_method] || 0) + 1;
+                    return acc;
+                }, {});
+                const mostPopularPayment = Object.keys(paymentCounts).sort((a, b) => paymentCounts[b] - paymentCounts[a])[0];
+                mostPopularPaymentEl.textContent = mostPopularPayment;
+            }
+
+            // ฟังก์ชันสำหรับสร้างกราฟแท่ง
+            function createChart(data) {
+                if (platformChartInstance) {
+                    platformChartInstance.destroy();
+                }
+                if (!data || data.length === 0) {
+                    return;
+                }
+                const platformCounts = data.reduce((acc, row) => {
+                    acc[row.preferred_platform] = (acc[row.preferred_platform] || 0) + 1;
+                    return acc;
+                }, {});
+                
+                const labels = Object.keys(platformCounts);
+                const values = Object.values(platformCounts);
+                const colors = ['#3b82f6', '#ef4444', '#f59e0b', '#10b981', '#6366f1', '#eab308'];
+
+                platformChartInstance = new Chart(platformChartCtx, {
+                    type: 'bar',
+                    data: {
+                        labels: labels,
+                        datasets: [{
+                            label: 'จำนวนผู้ใช้งาน',
+                            data: values,
+                            backgroundColor: colors.slice(0, labels.length),
+                            borderColor: colors.slice(0, labels.length).map(c => c.replace('0.6)', '1)')),
+                            borderWidth: 1
+                        }]
+                    },
+                    options: {
+                        responsive: true,
+                        scales: {
+                            y: {
+                                beginAtZero: true,
+                                title: {
+                                    display: true,
+                                    text: 'จำนวนผู้ใช้งาน'
+                                }
+                            },
+                            x: {
+                                title: {
+                                    display: true,
+                                    text: 'แพลตฟอร์ม'
+                                }
+                            }
+                        },
+                        plugins: {
+                            legend: {
+                                display: false
+                            }
+                        }
+                    }
+                });
+            }
+
+            // ฟังก์ชันสำหรับสร้างและแสดงตาราง
+            function displayTable(data) {
+                const thead = dataTable.querySelector('thead tr');
+                const tbody = dataTable.querySelector('tbody');
+                thead.innerHTML = '';
+                tbody.innerHTML = '';
+
+                if (!data || data.length === 0) return;
+
+                const headers = Object.keys(data[0]);
+                headers.forEach(header => {
+                    const th = document.createElement('th');
+                    th.textContent = columnMap[header] || header;
+                    th.classList.add('px-6', 'py-3', 'text-xs', 'font-medium', 'text-gray-500', 'uppercase', 'tracking-wider', 'cursor-pointer');
+                    th.dataset.key = header;
+                    thead.appendChild(th);
+                });
+
+                let currentData = [...data];
+
+                function renderRows(rows) {
+                    tbody.innerHTML = '';
+                    rows.forEach(row => {
+                        const tr = document.createElement('tr');
+                        tr.classList.add('hover:bg-gray-100');
+                        headers.forEach(header => {
+                            const td = document.createElement('td');
+                            td.textContent = row[header];
+                            td.classList.add('px-6', 'py-4', 'whitespace-nowrap', 'text-sm', 'text-gray-900');
+                            tr.appendChild(td);
+                        });
+                        tbody.appendChild(tr);
+                    });
+                }
+
+                renderRows(currentData);
+
+                searchInput.addEventListener('input', (e) => {
+                    const filterText = e.target.value.toLowerCase();
+                    const filteredData = currentData.filter(row => 
+                        Object.values(row).some(value => 
+                            String(value).toLowerCase().includes(filterText)
+                        )
+                    );
+                    renderRows(filteredData);
+                });
+
+                thead.querySelectorAll('th').forEach(th => {
+                    th.addEventListener('click', () => {
+                        const key = th.dataset.key;
+                        const direction = th.classList.contains('sorted-asc') ? 'desc' : 'asc';
+
+                        thead.querySelectorAll('th').forEach(header => {
+                            header.classList.remove('sorted-asc', 'sorted-desc');
+                        });
+                        th.classList.add(`sorted-${direction}`);
+
+                        const sortedData = [...currentData].sort((a, b) => {
+                            const aVal = a[key];
+                            const bVal = b[key];
+                            if (!isNaN(Number(aVal)) && !isNaN(parseFloat(aVal))) {
+                                return direction === 'asc' ? parseFloat(aVal) - parseFloat(bVal) : parseFloat(bVal) - parseFloat(aVal);
+                            } else {
+                                return direction === 'asc' ? String(aVal).localeCompare(String(bVal)) : String(bVal).localeCompare(String(aVal));
+                            }
+                        });
+                        
+                        currentData = sortedData;
+                        renderRows(currentData);
+                    });
+                });
+            }
+            
+            // --- Event listeners and initial load ---
+            loadUrlBtn.addEventListener('click', async () => {
+                const url = csvUrlInput.value.trim();
+                if (url) {
+                    loadingStatusEl.textContent = 'กำลังโหลดข้อมูลจากลิงก์...';
+                    const data = await fetchData(url);
+                    if (data) {
+                        displayCards(data);
+                        createChart(data);
+                        displayTable(data);
+                        loadingStatusEl.textContent = `โหลดข้อมูล ${data.length} รายการสำเร็จแล้ว!`;
+                    } else {
+                        loadingStatusEl.textContent = 'ไม่สามารถโหลดข้อมูลได้ โปรดตรวจสอบลิงก์';
+                    }
+                } else {
+                    loadingStatusEl.textContent = 'กรุณาใส่ URL ของไฟล์ CSV';
+                }
+            });
+
+            csvFileInput.addEventListener('change', async (event) => {
+                const file = event.target.files[0];
+                if (file) {
+                    loadingStatusEl.textContent = 'กำลังประมวลผลไฟล์...';
+                    const reader = new FileReader();
+                    reader.onload = (e) => {
+                        const text = e.target.result;
+                        const data = parseCSV(text);
+                        if (data && data.length > 0) {
+                            displayCards(data);
+                            createChart(data);
+                            displayTable(data);
+                            loadingStatusEl.textContent = `โหลดข้อมูล ${data.length} รายการสำเร็จแล้ว!`;
+                        } else {
+                            loadingStatusEl.textContent = 'ไม่สามารถประมวลผลไฟล์ CSV ได้ โปรดตรวจสอบรูปแบบไฟล์';
+                        }
+                    };
+                    reader.readAsText(file);
+                } else {
+                    loadingStatusEl.textContent = 'กรุณาอัปโหลดไฟล์ CSV เพื่อแสดงผล';
+                }
+            });
+
+            // โหลดข้อมูลเริ่มต้นจาก URL เมื่อหน้าเว็บโหลดเสร็จ
+            csvUrlInput.value = defaultCsvUrl;
+            const initialData = await fetchData(defaultCsvUrl);
+            if (initialData) {
+                displayCards(initialData);
+                createChart(initialData);
+                displayTable(initialData);
+                loadingStatusEl.textContent = `โหลดข้อมูล ${initialData.length} รายการสำเร็จแล้ว!`;
+            } else {
+                loadingStatusEl.textContent = 'ไม่สามารถโหลดข้อมูลเริ่มต้นได้';
+            }
+        });
+    </script>
+</body>
+</html>
